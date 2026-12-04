@@ -1,0 +1,52 @@
+name: WPS 自动签到
+
+on:
+  schedule:
+    # 每天 08:30 北京时间 = 00:30 UTC
+    - cron: '30 0 * * *'
+  workflow_dispatch:
+
+jobs:
+  checkin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install requests pycryptodome
+
+      - name: Write config from secrets
+        env:
+          WPS_COOKIES: ${{ secrets.WPS_COOKIES }}
+          WPS_USER_ID: ${{ secrets.WPS_USER_ID }}
+        run: |
+          python - <<'PYEOF'
+          import json, os
+          cfg = {
+              "wps": {
+                  "accounts": [
+                      {
+                          "account_name": "Zack",
+                          "user_id": int(os.environ["WPS_USER_ID"]),
+                          "cookies": os.environ["WPS_COOKIES"],
+                          "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+                          "max_lottery_limit": 2
+                      }
+                  ]
+              }
+          }
+          os.makedirs("config", exist_ok=True)
+          with open("config/token.json", "w", encoding="utf-8") as f:
+              json.dump(cfg, f, ensure_ascii=False, indent=2)
+          print("config written")
+          PYEOF
+
+      - name: Run WPS check-in
+        working-directory: script/wps
+        run: python main.py
